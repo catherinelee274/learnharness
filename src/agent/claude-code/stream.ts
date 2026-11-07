@@ -98,6 +98,11 @@ export function toClaudeArgs(input: ClaudeArgsInput): string[] {
 		input.model,
 		"--effort",
 		input.effort,
+		// Recent Claude models omit thinking text unless a display is
+		// requested; without this the CLI streams empty thinking blocks
+		// and the transcript shows blank "Agent's thinking" rows.
+		"--thinking-display",
+		"summarized",
 		"--system-prompt-file",
 		input.systemPromptFile,
 		"--tools",

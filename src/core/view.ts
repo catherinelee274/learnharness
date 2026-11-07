@@ -247,6 +247,10 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 				if (block.type === "text") {
 					rest.push({ type: "text", id: `${m.id}-t${textN++}`, text: block.text, state: "done" });
 				} else if (block.type === "thinking") {
+					// Settled thinking with no text (providers that omit the
+					// thinking display) would render a blank row: hide it. A
+					// streaming message keeps it — it is the live thinking row.
+					if (!streamingMessage && !block.thinking.trim()) continue;
 					reasoning.push({ type: "reasoning", id: `${m.id}-r${reasoningN++}`, text: block.thinking, state: "done" });
 				} else if (block.type === "toolCall") {
 					const annotation = readPluginQuestionMessageAnnotation(m, contentIndex);
@@ -484,7 +488,7 @@ function projectMarker(marker: LhMarkerMessage, out: LhViewMessage[]): void {
 			out.push({
 				id: marker.id,
 				role: "user",
-				parts: [{ type: "data-practice-next", id: `pn_${marker.id}`, data: null }],
+				parts: [{ type: "data-practice-next", id: `pn_${marker.id}`, data: marker.details ?? null }],
 			});
 			return;
 		}
