@@ -208,7 +208,7 @@ export const quizInputBase = Type.Object({
 // path accepts) runs at the CALL BOUNDARY in the tool's execute:
 // quizInputProblems here, the per-session plan-nodeId validation in
 // tools.ts (it reads the live chat record, which this core never touches).
-export const QUIZ_QUESTION_TYPES = ["predict", "check"] as const;
+export const QUIZ_QUESTION_TYPES = ["predict", "check", "review", "assessment"] as const;
 export type QuizQuestionType = (typeof QUIZ_QUESTION_TYPES)[number];
 
 /** Normalize a persisted quiz `type` (display seam): old records carry
@@ -219,7 +219,18 @@ export type QuizQuestionType = (typeof QUIZ_QUESTION_TYPES)[number];
 export function normalizeQuizType(raw: unknown): QuizQuestionType | undefined {
 	if (typeof raw !== "string") return undefined;
 	const v = stripModelValueDebris(raw);
-	return v === "predict" ? "predict" : v === "check" ? "check" : undefined;
+	return (QUIZ_QUESTION_TYPES as readonly string[]).includes(v) ? (v as QuizQuestionType) : undefined;
+}
+
+/** The card/dock label for a teach quiz's role. */
+export function quizTypeLabel(type: QuizQuestionType | undefined): string {
+	return type === "predict"
+		? "Prediction"
+		: type === "review"
+			? "Review"
+			: type === "assessment"
+				? "Final assessment"
+				: "Check";
 }
 
 /** The reveal law as a pure predicate (owner 2026-10-03; explain joined
@@ -233,7 +244,11 @@ export function normalizeQuizType(raw: unknown): QuizQuestionType | undefined {
  *  as checks, the standing default. */
 export function questionNeedsReveal(tool: string, rawInput: unknown, phase: string): boolean {
 	if ((tool !== "quiz" && tool !== "explain") || phase !== "teach") return false;
-	return normalizeQuizType((rawInput as { type?: unknown } | null)?.type) !== "predict";
+	// A prediction precedes its teaching; a review or assessment question
+	// re-checks material taught long ago — none has prose above to collapse
+	// behind, so all three arrive open.
+	const type = normalizeQuizType((rawInput as { type?: unknown } | null)?.type);
+	return type !== "predict" && type !== "review" && type !== "assessment";
 }
 
 /** The teaching-cycle role field, shared VERBATIM by both teach quizzing
@@ -241,13 +256,18 @@ export function questionNeedsReveal(tool: string, rawInput: unknown, phase: stri
  *  free-recall check collapses behind the reveal exactly like a quiz
  *  check; a prediction never does). Bare words, never quoted (the
  *  quote-copy wobble — see the whitehead pins, tests/tool-heal.test.ts). */
-const predictCheckType = Type.Union([Type.Literal("predict"), Type.Literal("check")], {
-	description:
-		"REQUIRED — the question's role in the teaching cycle, as a bare word (no quotes): predict = posed BEFORE " +
-		"you teach the step (its own turn; the learner answers, then your teaching resolves it — arrives open, never " +
-		"collapsed); check = posed AFTER the step's teaching is complete (arrives collapsed behind the Check your " +
-		"understanding reveal). ONE question per turn either way.",
-});
+const predictCheckType = Type.Union(
+	[Type.Literal("predict"), Type.Literal("check"), Type.Literal("review"), Type.Literal("assessment")],
+	{
+		description:
+			"REQUIRED — the question's role in the teaching cycle, as a bare word (no quotes): predict = posed BEFORE " +
+			"you teach the step (its own turn; the learner answers, then your teaching resolves it — arrives open, never " +
+			"collapsed); check = posed AFTER the step's teaching is complete (arrives collapsed behind the Check your " +
+			"understanding reveal); review = an unannounced spaced re-check of an EARLIER node, with no re-teaching first " +
+			"(arrives open; does not move the lesson's position on the map); assessment = a final-assessment question once " +
+			"every node is mastered — edge cases and transfer, arrives open. ONE question per turn either way.",
+	},
+);
 
 
 /** The TEACH-side quiz object. The required pair leads the property

@@ -79,6 +79,15 @@ export function derivedNodeStatus(statuses: DerivedPlanStatuses, nodeId: string)
 	return "upcoming";
 }
 
+/** Review and final-assessment questions re-check nodes already taught:
+ *  they never move the lesson's position (the map keeps showing where the
+ *  teaching stands, not which earlier node was just re-tested). */
+function revisitsWithoutMoving(type: unknown): boolean {
+	if (typeof type !== "string") return false;
+	const t = type.replace(/^["'\s]+|["'\s]+$/g, "").toLowerCase();
+	return t === "review" || t === "assessment";
+}
+
 export function derivePlanStatuses(tree: PlanTree, messages: readonly PartsCarrier[]): DerivedPlanStatuses {
 	const ids = new Set(tree.nodes.map((n) => n.id));
 	const runs: string[] = []; // distinct tagged nodes in call order, CONSECUTIVE
@@ -91,6 +100,7 @@ export function derivePlanStatuses(tree: PlanTree, messages: readonly PartsCarri
 			if (part.pluginQuestion !== undefined ? snapshot?.variant !== "teach" : part.type !== "tool-quiz" && part.type !== "tool-explain") continue;
 			const nodeId = ((snapshot?.input ?? part.input) as { nodeId?: unknown } | undefined)?.nodeId;
 			if (typeof nodeId !== "string" || !ids.has(nodeId)) continue; // untagged/unknown — moves nothing
+			if (revisitsWithoutMoving((part.input as { type?: unknown } | undefined)?.type)) continue;
 			if (runs.at(-1) !== nodeId) runs.push(nodeId);
 		}
 	}
@@ -146,6 +156,7 @@ export function derivePlanStatusesLh(tree: PlanTree, messages: readonly LhMessag
 			const input = annotation.status === "posed" ? annotation.snapshot.input : block.arguments;
 			const nodeId = (input as { nodeId?: unknown } | undefined)?.nodeId;
 			if (typeof nodeId !== "string" || !ids.has(nodeId)) continue;
+			if (revisitsWithoutMoving((block.arguments as { type?: unknown } | undefined)?.type)) continue;
 			if (runs.at(-1) !== nodeId) runs.push(nodeId);
 		}
 	}

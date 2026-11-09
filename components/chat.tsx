@@ -67,7 +67,7 @@ import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
-import { ArrowRightIcon, DumbbellIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
+import { ArrowRightIcon, DumbbellIcon, MessageCircleQuestionIcon, RotateCcwIcon, WaypointsIcon } from "lucide-react";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { PluginQuestionDock } from "./plugin-question-dock";
@@ -1805,6 +1805,19 @@ export function Chat({
 														{(part.data as { label?: string } | null)?.label ?? "Next problem"}
 													</div>
 												);
+											case "data-review-due": {
+												const count = (part.data as { count?: number } | null)?.count ?? 0;
+												return (
+													<div
+														key={pi}
+														data-testid="review-due-line"
+														className="my-4 flex items-center justify-center gap-1.5 font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground"
+													>
+														<RotateCcwIcon className="size-3" />
+														Review · {count} {count === 1 ? "topic" : "topics"} due
+													</div>
+												);
+											}
 											default:
 												return null;
 										}

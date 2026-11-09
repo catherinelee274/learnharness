@@ -480,6 +480,17 @@ function projectMarker(marker: LhMarkerMessage, out: LhViewMessage[]): void {
 			});
 			return;
 		}
+		case "review-due": {
+			// The resume-review line: a compact centered system line like
+			// the next marker — the model reads the node list, the learner
+			// sees only that a review is starting.
+			out.push({
+				id: marker.id,
+				role: "user",
+				parts: [{ type: "data-review-due", id: `rd_${marker.id}`, data: marker.details ?? null }],
+			});
+			return;
+		}
 		case "practice-next": {
 			// The learner's explicit move-on signal (owner round 16): a compact
 			// centered system line — the mono-caps chrome register, not prose.

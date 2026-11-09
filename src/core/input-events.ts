@@ -56,6 +56,50 @@ import { preparePluginProblemSubmissionImages, type PluginProblemSubmissionImage
 export type PluginQuestionAnswerInput = { type: "plugin-question-answer"; questionId: string; occurrence: PluginQuestionOccurrence; answer: JsonValue; thinking?: string; readingThinking?: string; images?: PluginSubmissionImages };
 export type PluginProblemSubmissionInput = { type: "plugin-problem-submission"; problemId: string; occurrence: PluginSubmissionOccurrence; submission: JsonValue; thinking?: string; images?: PluginProblemSubmissionImages };
 export type DismissPluginQuestionInput = { type: "dismiss-plugin-question"; questionId?: string; occurrence: PluginQuestionOccurrence };
+import type { PlanTree } from "./contracts.ts";
+import { deriveMastery, formatGap, masteryEventsLh, masteryForModel } from "./mastery.ts";
+import { newReviewDueMessage } from "./native-messages.ts";
+
+/** A learner back in a lesson after this long gets the resume review. */
+export const RESUME_REVIEW_GAP_MS = 6 * 60 * 60 * 1000;
+/** At most this many nodes per resume review (one question each). */
+const RESUME_REVIEW_MAX = 3;
+
+type InputRecord = { messages: LhMessage[]; kind?: string; tree?: PlanTree | null };
+
+function hasPlan(record: InputRecord): record is InputRecord & { tree: PlanTree } {
+	return record.kind !== "practice" && !!record.tree && record.tree.nodes.length > 0;
+}
+
+/** The answer result for a teaching check, carrying the mastery snapshot
+ *  AFTER this answer (core/mastery.ts) — the teacher's view of levels,
+ *  due reviews and the stage, on every answer it reads. */
+function teachingAnswerResult(record: InputRecord, toolCallId: string, tool: string, answer: QuestionAnswerData): LhMessage {
+	const plain = newAnswerResult(toolCallId, tool, answer);
+	if (!hasPlan(record) || (tool !== "quiz" && tool !== "explain")) return plain;
+	const snapshot = deriveMastery(record.tree, masteryEventsLh([...record.messages, plain]), Date.now());
+	return newAnswerResult(toolCallId, tool, answer, masteryForModel(record.tree, snapshot));
+}
+
+/** The resume review (spaced review across time): when the learner comes
+ *  back to a planned lesson after RESUME_REVIEW_GAP_MS and some nodes'
+ *  review intervals have lapsed, a review-due marker lands ahead of their
+ *  input naming the nodes to re-check. Nothing when a question is open. */
+export function resumeReviewAppends(record: InputRecord, now = Date.now()): LhMessage[] {
+	if (!hasPlan(record) || danglingQuestionOf(record.messages)) return [];
+	const last = record.messages.at(-1);
+	if (!last || now - last.timestamp < RESUME_REVIEW_GAP_MS) return [];
+	const snapshot = deriveMastery(record.tree, masteryEventsLh(record.messages), now);
+	const due = snapshot.reviewDue.slice(0, RESUME_REVIEW_MAX);
+	if (due.length === 0) return [];
+	const titles = new Map(record.tree.nodes.map((n) => [n.id, n.title]));
+	return [
+		newReviewDueMessage(
+			formatGap(now - last.timestamp),
+			due.map((id) => ({ id, title: titles.get(id) ?? id, level: snapshot.nodes.get(id)?.level ?? 0 })),
+		),
+	];
+}
 
 /** One client-originated input event (the POST body's `input`). */
 export type ChatInput =
@@ -298,7 +342,7 @@ export function parseChatInput(input: unknown): ChatInput {
  * double-answering.
  */
 export function inputAppends(
-	record: { messages: LhMessage[]; kind?: string },
+	record: InputRecord,
 	input: ChatInput,
 ): LhMessage[] {
 	assertPluginQuestionInputAllowed(record.messages, input);
@@ -309,13 +353,13 @@ export function inputAppends(
 		case "plugin-question-answer":
 			throw new ChatInputError("Plugin question answers require canonical server validation");
 		case "text":
-			return [...dismissalConclusion(record), newUserMessage(input.text, input.images)];
+			return [...dismissalConclusion(record), ...resumeReviewAppends(record), newUserMessage(input.text, input.images)];
 		case "answer": {
 			const pending = danglingQuestionOf(record.messages);
 			if (!pending || pending.toolCallId !== input.toolCallId) {
 				throw new ChatInputError("answer input targets no pending question call");
 			}
-			return [newAnswerResult(input.toolCallId, pending.tool, input.answer)];
+			return [teachingAnswerResult(record, input.toolCallId, pending.tool, input.answer)];
 		}
 		case "continue":
 			return dismissalConclusion(record);
@@ -344,7 +388,7 @@ export function inputAppends(
 				if (!teachPauseLive(record.messages)) {
 					throw new ChatInputError("next input requires the teaching pause after an answered question");
 				}
-				return [newNextMessage("teach")];
+				return [...resumeReviewAppends(record), newNextMessage("teach")];
 			}
 			if (activeProblemOf(record.messages)) {
 				throw new ChatInputError("next input requires no active problem");

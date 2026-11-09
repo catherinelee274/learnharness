@@ -14,7 +14,31 @@ import { layout as dagreLayout } from "dagre-d3-es/src/dagre/index.js";
 import { curveBasis, line } from "d3-shape";
 import { fitGraphView, fitZoomFor, zoomedGraphView, type Viewport } from "@/components/pan-zoom";
 import type { PlanBlockData, PlanNodeStatus, PlanTree } from "@/src/core";
-import { derivedNodeStatus, derivePlanStatuses } from "@/src/core";
+import {
+	deriveMastery,
+	derivedNodeStatus,
+	derivePlanStatuses,
+	MASTERY_LEVEL_NAMES,
+	MASTERY_MAX,
+	MASTERY_TARGET,
+	masteryEventsFromParts,
+} from "@/src/core";
+
+/** Per-node mastery levels for the live map views (core/mastery.ts —
+ *  derived from the answered checks in the transcript, like statuses). */
+export function usePlanMastery(tree: PlanTree | null, messages: readonly PopupMessage[]): ((id: string) => number) | undefined {
+	return useMemo(() => {
+		if (!tree || tree.nodes.length === 0) return undefined;
+		const snapshot = deriveMastery(tree, masteryEventsFromParts(messages));
+		return (id: string) => snapshot.nodes.get(id)?.level ?? 0;
+	}, [tree, messages]);
+}
+
+const PIP_W = 6;
+const PIP_H = 3;
+const PIP_GAP = 2;
+/** How far the title block lifts to make room for the pips row. */
+const PIP_LIFT = 3;
 import { Hint } from "@/components/ui/hint";
 import { InteractionLayerOwner, useInteractionLayer } from "./interaction-layers";
 
@@ -484,6 +508,7 @@ export function PlanDiagram({
 	naturalSize,
 	monochrome,
 	fill,
+	levelOf,
 }: {
 	nodes: readonly LayoutNode[];
 	edges: ReadonlyArray<{ from: string; to: string }>;
@@ -510,6 +535,9 @@ export function PlanDiagram({
 	 *  dock band's marginalia mode, where the diagram must fit BOTH the
 	 *  flank's width and the band's height rather than run width-first. */
 	fill?: boolean;
+	/** Mastery level per node (0–5): drawn as a pips row along the box's
+	 *  bottom edge in the live views; the in-chat block never shows it. */
+	levelOf?: (id: string) => number;
 }) {
 	const layout = useMemo(() => blockLayout(nodes, edges), [nodes, edges]);
 	// Pad only the full-extent render — the plan window's override viewBox is
@@ -617,14 +645,20 @@ export function PlanDiagram({
 				// horizontally too now (text-first sizing round, 2026-10-07).
 				const h = layout.nodeH.get(n.id) ?? NODE_H;
 				const w = layout.nodeW.get(n.id) ?? NODE_W_MIN;
-				const y0 = (h - lines.length * LINE_H) / 2 + 10;
+				const level = levelOf && !monochrome ? levelOf(n.id) : null;
+				const y0 = (h - lines.length * LINE_H) / 2 + 10 - (level === null ? 0 : PIP_LIFT);
+				const pipsW = MASTERY_MAX * PIP_W + (MASTERY_MAX - 1) * PIP_GAP;
 				return (
 					<g
 						key={n.id}
 						transform={`translate(${layout.x.get(n.id) ?? 0}, ${layout.y.get(n.id) ?? 0})`}
 						data-testid={`plan-node-${n.id}`}
 						data-status={status}
+						data-level={level ?? undefined}
 					>
+						{level !== null && (
+							<title>{`${n.title} — mastery ${level}/${MASTERY_MAX} (${MASTERY_LEVEL_NAMES[level]})`}</title>
+						)}
 						{/* Rectangular — no corner rounding (owner). */}
 						<rect
 							width={w}
@@ -658,6 +692,24 @@ export function PlanDiagram({
 								{line}
 							</text>
 						))}
+						{level !== null &&
+							Array.from({ length: MASTERY_MAX }, (_, i) => (
+								<rect
+									key={`pip${i}`}
+									data-testid="mastery-pip"
+									x={(w - pipsW) / 2 + i * (PIP_W + PIP_GAP)}
+									y={h - PIP_H - 4}
+									width={PIP_W}
+									height={PIP_H}
+									className={
+										i >= level
+											? "fill-white/15"
+											: level >= MASTERY_TARGET
+												? "fill-emerald-400"
+												: "fill-white"
+									}
+								/>
+							))}
 					</g>
 				);
 			})}
@@ -754,6 +806,7 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 		[tree, messages],
 	);
 	const statusOf = (id: string): PlanNodeStatus => (statuses ? derivedNodeStatus(statuses, id) : "upcoming");
+	const levelOf = usePlanMastery(tree, messages);
 
 	const rootRef = useRef<HTMLDivElement>(null);
 	const layer = useInteractionLayer({
@@ -883,7 +936,9 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 		>
 			<div className="mb-2 flex items-center gap-2">
 				<span className="text-sm font-medium">The plan</span>
-				<span className="text-xs text-muted-foreground">live — statuses derive from your check outcomes</span>
+				<span className="text-xs text-muted-foreground">
+					live — statuses derive from your check outcomes · pips: mastery 0–{MASTERY_MAX}, green at {MASTERY_TARGET}+
+				</span>
 				<Hint label="Close" binding="escape" side="left">
 <button
 					type="button"
@@ -933,6 +988,7 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 								markerId={markerId}
 								pad={POPUP_PAD}
 								naturalSize
+								levelOf={levelOf}
 							/>
 						</div>
 						<div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between p-2">

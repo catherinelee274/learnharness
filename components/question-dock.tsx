@@ -17,6 +17,7 @@ import {
 	buildAnswer,
 	toClientQuestion,
 	normalizeQuizType,
+	quizTypeLabel,
 	CONFIDENCE_STOPS,
 	DEFAULT_CONFIDENCE_INDEX,
 	emptyDockSelection,
@@ -43,6 +44,14 @@ import {
 	type Phase3,
 } from "@/src/core";
 import type { PrepareBuiltinSubmission } from "./plugin-submission-adapters";
+import type { QuizQuestionType } from "@/src/core";
+
+/** The collapsed bar's label for the open-arriving quiz roles
+ *  (prediction, review, final assessment); a check keeps the bar's
+ *  default reveal label. */
+function openQuizLabel(type: QuizQuestionType | undefined): string | undefined {
+	return type === "predict" || type === "review" || type === "assessment" ? quizTypeLabel(type) : undefined;
+}
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
 
 /**
@@ -163,9 +172,8 @@ export function QuestionDock({
 					variant={reveal ? "reveal" : "collapsed"}
 					toolLabel={toolLabel}
 					label={
-						(canonical === "quiz" || canonical === "explain") &&
-						normalizeQuizType((parsed as { type?: unknown }).type) === "predict"
-							? "Prediction"
+						canonical === "quiz" || canonical === "explain"
+							? openQuizLabel(normalizeQuizType((parsed as { type?: unknown }).type))
 							: undefined
 					}
 				/>
@@ -624,9 +632,7 @@ function QuestionDockForm({
 						: toolName === "recall"
 							? "Recall"
 							: kind === "quiz"
-								? qd.questionType === "predict"
-									? "Prediction"
-									: "Check"
+								? quizTypeLabel(qd.questionType)
 									: kind === "explain"
 										? "Explain"
 											: "Question"}

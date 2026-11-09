@@ -10,7 +10,7 @@ import { PathText } from "@/components/file-path-chip";
 import { cn } from "@/lib/utils";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import type { QuestionAnswerData } from "@/src/core";
-import { answerForPresentation, parseAskInput, parseQuizInput } from "@/src/core";
+import { answerForPresentation, parseAskInput, parseQuizInput, quizTypeLabel } from "@/src/core";
 
 /**
  * Static rendering of an answered question (tool part in `output-available`).
@@ -74,9 +74,7 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 					: answer.tool === "recall"
 						? "Recall"
 						: isQuiz
-								? answer.questionType === "predict"
-									? "Prediction"
-									: "Check"
+								? quizTypeLabel(answer.questionType)
 									: isExplain
 										? "Explain"
 											: "Question"}

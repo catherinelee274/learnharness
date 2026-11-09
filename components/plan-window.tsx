@@ -5,6 +5,7 @@ import { derivedNodeStatus, derivePlanStatuses } from "@/src/core";
 import {
 	PlanDiagram,
 	GRAPH_PAD,
+	usePlanMastery,
 	latestTree,
 	TEXT_CAP_SCALE,
 	type PopupMessage,
@@ -48,6 +49,7 @@ export function PlanMarginalia({ messages }: { messages: readonly PopupMessage[]
 		() => (tree ? derivePlanStatuses(tree, messages as Parameters<typeof derivePlanStatuses>[1]) : null),
 		[tree, messages],
 	);
+	const levelOf = usePlanMastery(tree, messages);
 	if (!tree || tree.nodes.length === 0) return null; // no plan yet: nothing in the margin
 	const statusOf = (id: string) => (statuses ? derivedNodeStatus(statuses, id) : "upcoming");
 	return (
@@ -60,6 +62,7 @@ export function PlanMarginalia({ messages }: { messages: readonly PopupMessage[]
 			pad={MARGIN_PAD}
 			textCapScale={TEXT_CAP_SCALE}
 			fill
+			levelOf={levelOf}
 		/>
 	);
 }

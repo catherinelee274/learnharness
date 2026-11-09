@@ -268,6 +268,19 @@ export const NEXT_PROBLEM_TEXT =
 export const NEXT_QUESTION_TEXT =
 	"[NEXT QUESTION] — the learner's explicit go-ahead: continue the lesson now — teach the next step and pose its question (prediction or check), or repair first if the last answer showed a gap.";
 
+/** The resume-review marker's model-facing text: the learner came back to
+ *  a lesson after a gap and some nodes' spaced-review intervals have
+ *  lapsed (core/mastery.ts). Bracketed like NEXT_QUESTION_TEXT — injected
+ *  session context, not learner speech. */
+export function reviewDueText(gap: string, nodes: ReadonlyArray<{ id: string; title: string; level: number }>): string {
+	return [
+		`[REVIEW DUE] — the learner is back after ${gap} away. Before new material, open with spaced review: one ` +
+			"`review` question per node below (type: review, unannounced, no re-teaching first), most overdue first, one per turn. " +
+			"If the learner's message needs an answer, give it first. A miss drops the node back to shaky: repair it before moving on.",
+		...nodes.map((n) => `- ${n.id} (${n.title}) — level ${n.level}`),
+	].join("\n");
+}
+
 /** Rides every teaching quiz/explain answer the model reads: after
  *  responding to an answer the turn ENDS, so the learner can ask
  *  follow-ups in the chat box before the lesson moves on. Doctrine, like

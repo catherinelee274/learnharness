@@ -45,6 +45,7 @@ import {
 	HANDOFF_TEXT,
 	NEXT_PROBLEM_TEXT,
 	NEXT_QUESTION_TEXT,
+	reviewDueText,
 	TEACH_PAUSE_TEXT,
 	THINKING_LABEL,
 } from "./contracts/chat.ts";
@@ -83,6 +84,7 @@ export interface LhMarkerMessage {
 		| "practice-thinking"
 		| "plugin-problem-submission"
 		| "practice-next"
+		| "review-due"
 		| "problem-dismissed"
 		| "compaction"
 		| "side-question"
@@ -251,23 +253,31 @@ export function newUserSteer(text: string, id: string, images?: readonly ImageCo
 /** The teaching tools whose answers open the follow-up pause. */
 const TEACH_PAUSE_TOOLS = ["quiz", "explain"];
 
-function answerForModel(toolName: string, answer: QuestionAnswerData): Record<string, unknown> {
+function answerForModel(
+	toolName: string,
+	answer: QuestionAnswerData,
+	progress?: Record<string, unknown>,
+): Record<string, unknown> {
 	const compact = compactAnswerForModel(answer);
 	const dismissed = (answer as { dismissed?: unknown } | null)?.dismissed === true;
-	return TEACH_PAUSE_TOOLS.includes(toolName) && !dismissed ? { ...compact, pause: TEACH_PAUSE_TEXT } : compact;
+	if (!TEACH_PAUSE_TOOLS.includes(toolName) || dismissed) return compact;
+	// The mastery snapshot (core/mastery.ts) rides teaching answers only —
+	// the levels after THIS answer, what is due for review, the stage.
+	return progress ? { ...compact, pause: TEACH_PAUSE_TEXT, progress } : { ...compact, pause: TEACH_PAUSE_TEXT };
 }
 
 export function newAnswerResult(
 	toolCallId: string,
 	toolName: string,
 	answer: unknown,
+	progress?: Record<string, unknown>,
 ): LhMessage & ToolResultMessage {
 	return {
 		id: newMessageId(),
 		role: "toolResult",
 		toolCallId,
 		toolName,
-		content: nativeAnswerContent(JSON.stringify(answerForModel(toolName, answer as QuestionAnswerData)), (answer as QuestionAnswerData).images),
+		content: nativeAnswerContent(JSON.stringify(answerForModel(toolName, answer as QuestionAnswerData, progress)), (answer as QuestionAnswerData).images),
 		// 0.87.1 narrowed ToolResultMessage.details to JsonRepresentation —
 		// our payloads are JSON-safe answer structures, so the cast is honest.
 		details: answer as ToolResultMessage["details"],
@@ -393,6 +403,24 @@ export function newNextMessage(kind: "practice" | "teach" = "practice"): LhMarke
 		content: kind === "teach" ? NEXT_QUESTION_TEXT : NEXT_PROBLEM_TEXT,
 		display: true,
 		details: kind === "teach" ? { label: "Next question" } : {},
+		timestamp: Date.now(),
+	};
+}
+
+/** The resume-review marker (core/mastery.ts): the model reads
+ *  reviewDueText; the transcript renders a compact "Review" line off
+ *  `details` (the node count), never the content. */
+export function newReviewDueMessage(
+	gap: string,
+	nodes: ReadonlyArray<{ id: string; title: string; level: number }>,
+): LhMarkerMessage {
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "review-due",
+		content: reviewDueText(gap, nodes),
+		display: true,
+		details: { count: nodes.length, gap },
 		timestamp: Date.now(),
 	};
 }
@@ -1017,7 +1045,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
 		if (["practice-thinking", "plugin-problem-submission", "practice-next"].includes(message.customType)) return "learner";
-		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
+		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told", "review-due"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {
 		const pluginAnswer = readPluginQuestionAnswer(message.details);
