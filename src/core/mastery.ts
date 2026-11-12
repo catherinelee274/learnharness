@@ -19,7 +19,8 @@
  * A miss (wrong or "I don't know") wipes the node's evidence back to 1 —
  * a failed review lowers the level and the node must be re-earned. A
  * correct answer given with stated confidence below a coin flip is a
- * lucky guess: it counts as checked, never as evidence. Predictions
+ * lucky guess: it counts as checked, never as evidence. An ordinal near
+ * miss (one range off) is treated the same way. Predictions
  * (posed before teaching) and dismissed questions feed nothing. Only
  * multiple-choice answers carry a verdict; free-recall (`explain`)
  * answers are graded in the teacher's prose and feed nothing here.
@@ -108,7 +109,9 @@ export function answerOutcome(answer: unknown): MasteryOutcome | null {
 	if (a.dismissed === true) return null;
 	if (a.dontKnow === true) return "wrong";
 	if (typeof a.correct !== "boolean") return null;
-	if (!a.correct) return "wrong";
+	// An ordinal near miss (one range off) is neither evidence nor a miss:
+	// it counts as checked, like a guess, without wiping the node.
+	if (!a.correct) return (a as { nearMiss?: unknown }).nearMiss === true ? "guess" : "wrong";
 	return typeof a.confidence === "number" && a.confidence < GUESS_CONFIDENCE_BELOW ? "guess" : "correct";
 }
 

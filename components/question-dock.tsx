@@ -23,8 +23,7 @@ import {
 	emptyDockSelection,
 	normalizeOptions,
 	resolveCorrect,
-	seededRandom,
-	shuffleOptions,
+	quizDisplayOptions,
 	toolQuestionKind,
 	parseAskInput,
 	parseQuizInput,
@@ -316,7 +315,8 @@ function QuestionDockForm({
 		const options = normalizeOptions(
 			(quizInput?.options ?? askInput?.options ?? []) as { label: string; value?: string }[],
 		);
-		const ordered = kind === "quiz" && options.length > 0 ? shuffleOptions(options, seededRandom(toolCallId)) : options;
+		const ordinal = quizInput?.ordinal === true && !multi;
+		const ordered = kind === "quiz" && options.length > 0 ? quizDisplayOptions(options, toolCallId, ordinal) : options;
 		const q: QuestionData = {
 			id: toolCallId,
 			kind,
@@ -334,6 +334,7 @@ function QuestionDockForm({
 			if (resolved.error) console.error("[quiz] correctAnswer did not resolve:", resolved.error);
 			q.correctIndices = resolved.indices;
 			q.explanation = quizInput.explanation;
+			if (ordinal) q.ordinal = true;
 		}
 		if (explainInput) {
 			// The commitment rides the question data (never sent to the

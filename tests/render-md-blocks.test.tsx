@@ -110,6 +110,27 @@ describe("md-blocks — inline animations (```animation fences)", () => {
 	});
 });
 
+describe("md-blocks — static figures (```figure fences)", () => {
+	const svg = '<!doctype html><html><body><svg width="200" height="100"><path d="M0 90 L200 10"/></svg></body></html>';
+
+	it("renders a sandboxed figure with no replay, captioned by its title", () => {
+		const html = render('```figure title="Activation RMS by block"\n' + svg + "\n```");
+		assert.ok(html.includes('data-testid="md-figure"'), "the figure block mounts");
+		assert.ok(!html.includes('data-streamdown="code-block"'), "figure fences must not render as code blocks");
+		const iframe = /<iframe[^>]*>/.exec(html)?.[0] ?? "";
+		assert.ok(iframe.includes('sandbox="allow-scripts"') && !iframe.includes("allow-same-origin"));
+		assert.ok(html.includes("Activation RMS by block"));
+		assert.ok(!html.includes('data-testid="demo-replay"'), "a static figure has nothing to replay");
+		assert.ok(/>figure<\/span>/.test(html), "labelled as a figure");
+		assert.equal(animationTitle("", "<body></body>", "Figure"), "Figure");
+	});
+
+	it("renders inside a question's text (the same markdown path as questions)", () => {
+		const html = renderMarkup(<ToolContentResponse>{"Which panel is post-norm?\n\n```figure\n" + svg + "\n```"}</ToolContentResponse>);
+		assert.ok(html.includes('data-testid="md-figure"'));
+	});
+});
+
 describe("md-blocks — tables", () => {
 	it("sizes tables to fit the column or their minimum content, rather than always taking max-content width", () => {
 		const css = readFileSync("app/globals.css", "utf8");

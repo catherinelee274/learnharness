@@ -83,6 +83,8 @@ export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionA
 						<StatusBadge text="didn't know" />
 					) : answer.correct ? (
 						<StatusBadge text="correct" color="var(--lh-success)" />
+					) : answer.nearMiss ? (
+						<StatusBadge text="close — one range off" color="var(--lh-warning)" />
 					) : (
 						<StatusBadge text="incorrect" color="var(--lh-error)" />
 					))}

@@ -235,40 +235,48 @@ function MermaidInline({ chart }: { chart: string }) {
 	);
 }
 
-// ─── Inline animations (the teacher's ```animation fences) ──────────────────
+// ─── Inline animations and figures (```animation / ```figure fences) ────────
 
-/** The caption for an ```animation fence: the fence meta's title="…" (or
- *  title='…'), else the document's <title>, else "Animation". Pure. */
-export function animationTitle(meta: string, source: string): string {
+/** The caption for an ```animation or ```figure fence: the fence meta's
+ *  title="…" (or title='…'), else the document's <title>, else the
+ *  fallback ("Animation"). Pure. */
+export function animationTitle(meta: string, source: string, fallback = "Animation"): string {
 	const fromMeta = /\btitle=(?:"([^"]*)"|'([^']*)')/.exec(meta);
 	const metaTitle = (fromMeta?.[1] ?? fromMeta?.[2] ?? "").trim();
 	if (metaTitle) return metaTitle;
 	const docTitle = /<title[^>]*>([^<]*)<\/title>/i.exec(source)?.[1]?.trim();
-	return docTitle || "Animation";
+	return docTitle || fallback;
 }
 
-/** An ```animation fence: a self-contained HTML document the teacher wrote
- *  inline, run in the SAME sandboxed frame as tool-built demos
- *  (sandbox="allow-scripts" only — no app storage, cookies or DOM; the
- *  auto-size + error bridge injected). While the fence still streams, a
- *  quiet placeholder instead of a half-written document. */
-function AnimationInline({ source, meta }: { source: string; meta: string }) {
+/** An ```animation or ```figure fence: a self-contained HTML document the
+ *  teacher wrote inline, run in the SAME sandboxed frame as tool-built
+ *  demos (sandbox="allow-scripts" only — no app storage, cookies or DOM;
+ *  the auto-size + error bridge injected). A figure is the static kind —
+ *  plots, panels and diagrams for questions and explanations — so it has
+ *  no Replay. While the fence still streams, a quiet placeholder instead
+ *  of a half-written document. */
+function AnimationInline({ source, meta, kind = "animation" }: { source: string; meta: string; kind?: "animation" | "figure" }) {
 	const incomplete = useIsCodeFenceIncomplete();
 	if (incomplete || !source.trim()) {
 		return (
 			<div
-				data-testid="md-animation"
+				data-testid={`md-${kind}`}
 				className="my-4 flex items-center justify-center gap-2 rounded-xl border p-6 text-sm text-muted-foreground"
 				aria-busy="true"
 			>
 				<span className="inline-block size-4 animate-spin rounded-full border border-current border-b-2" />
-				Drawing animation…
+				Drawing {kind}…
 			</div>
 		);
 	}
 	return (
-		<div data-testid="md-animation" className="my-4">
-			<DemoFrame title={animationTitle(meta, source)} html={source} label="animation" replayable />
+		<div data-testid={`md-${kind}`} className="my-4">
+			<DemoFrame
+				title={animationTitle(meta, source, kind === "figure" ? "Figure" : "Animation")}
+				html={source}
+				label={kind}
+				replayable={kind === "animation"}
+			/>
 		</div>
 	);
 }
@@ -300,6 +308,7 @@ export function MarkdownCode(props: ComponentProps<"code"> & ExtraProps) {
 
 	if (language === BUILTIN_MERMAID_LANGUAGE) return <MermaidInline chart={source} />;
 	if (language === "animation") return <AnimationInline source={source} meta={meta} />;
+	if (language === "figure") return <AnimationInline source={source} meta={meta} kind="figure" />;
 
 	const startMatch = /startLine=(\d+)/.exec(meta);
 	const startLine = startMatch ? Number.parseInt(startMatch[1]!, 10) : undefined;

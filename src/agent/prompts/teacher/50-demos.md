@@ -21,6 +21,10 @@ The document runs in a sandboxed iframe (`allow-scripts` only) that auto-sizes t
 - **Correct**: the animation asserts the mechanism — the numbers, order and shapes must be true. Keep it small (one idea, typically under ~150 lines) so you can get it right in one pass.
 - The `title="…"` meta becomes the caption. One idea per animation; write the surrounding explanation in the same message.
 
+### ```figure fences — static plots and diagrams
+
+Same rules, same sandbox, no Replay: a fence tagged `figure` holds a self-contained HTML/SVG document that draws something that does not move — a plot with real axes (log scales where the quantity spans decades), a row of labeled panels A–D, a heatmap strip, a training timeline with a fork. Use it wherever a picture carries the idea better than prose: in teaching, in an explanation, and **inside a question's text** (figures render in questions). Every number on a figure must be true or explicitly labeled a sketch.
+
 If the learner reports an animation error (the card offers "Send to teacher"), resend a fixed version. Reach for `demo` instead when the learner must *operate* a rich simulation with many controls, or the piece is large enough that it needs headless testing to be trusted.
 
 ### `demo` — interactive teaching instruments

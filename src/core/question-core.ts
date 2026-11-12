@@ -115,8 +115,12 @@ export function quizInputProblems(input: {
 	options: Array<{ label: string; value?: string }>;
 	correctAnswer: string | string[];
 	multiSelect?: boolean;
+	ordinal?: boolean;
 }): string[] {
 	const { problems, keys } = optionProblems(input.options);
+	if (input.ordinal === true && input.multiSelect === true) {
+		problems.push("ordinal ranges are single-select — exactly one range holds the outcome. Drop multiSelect or ordinal.");
+	}
 
 	// Preserve exact option keys before trying copy-syntax cleanup — the
 	// same option-aware coercion runs at the display and grading seams.
@@ -173,6 +177,15 @@ export const quizInputBase = Type.Object({
 	multiSelect: Type.Optional(
 		Type.Boolean({
 			description: "Set to true when more than one option is correct and the learner must select all of them.",
+		}),
+	),
+	ordinal: Type.Optional(
+		Type.Boolean({
+			description:
+				"Set true when the options are ORDERED, non-overlapping ranges of one quantity (e.g. a loss change binned " +
+				"low → high, or 'improves / no change / worsens slightly / worsens a lot / diverges'). List them in that " +
+				"order: they are shown unshuffled, and a pick one range away from the correct one is graded a near miss. " +
+				"Single-select only.",
 		}),
 	),
 	explanation: Type.String({
@@ -442,7 +455,10 @@ export interface QuestionData {
 	question: string;
 	context?: string;
 	mode: QuestionMode;
-	options: QuizOption[]; // display order (post-shuffle)
+	options: QuizOption[]; // display order (post-shuffle; author order when ordinal)
+	/** quiz only: the options are ordered ranges — kept in author order,
+	 *  and a pick adjacent to the correct one is a near miss. */
+	ordinal?: boolean;
 	// quiz only. NEVER send to the client before answering:
 	correctIndices?: number[];
 	// explain only. NEVER send to the client before answering:
@@ -488,6 +504,9 @@ export interface QuestionAnswerData {
 	images?: PluginSubmissionImages;
 	confidence?: number; // quiz only: the learner's stated probability (0-100, raw) that his selected answer is correct — never sent on "I don't know" (owner, 2026-10-01)
 	correct?: boolean; // quiz only
+	/** quiz only, ordinal questions: wrong, but one range from the correct
+	 *  one (half credit in prediction quizzes). Absent otherwise. */
+	nearMiss?: boolean;
 	correctIndices?: number[]; // quiz only (rendering)
 	committed?: string; // explain only (rendering): the model's committed answer
 	explanation?: string; // quiz only (rendering)
@@ -631,6 +650,12 @@ export function seededRandom(seed: string): () => number {
  * and breaks hydration (React #418). A per-toolCallId seed keeps the order
  * stable across reloads while still varying it per question.
  */
+/** A quiz's display order: shuffled by the call's seed, except ordinal
+ *  ranges, whose order IS the scale (shuffling bins would scramble it). */
+export function quizDisplayOptions(options: QuizOption[], toolCallId: string, ordinal: unknown): QuizOption[] {
+	return ordinal === true ? [...options] : shuffleOptions(options, seededRandom(toolCallId));
+}
+
 export function shuffleOptions(options: QuizOption[], rand: () => number = Math.random): QuizOption[] {
 	const out = [...options];
 	for (let i = out.length - 1; i > 0; i--) {
@@ -759,6 +784,9 @@ export function buildAnswer(qd: QuestionData, req: AnswerRequest, tool?: string)
 		base.correctIndices = qd.correctIndices ?? [];
 		base.explanation = qd.explanation;
 		base.correct = base.dontKnow ? false : isCorrect(base.answers.map((a) => a.index), qd.correctIndices ?? []);
+		if (qd.ordinal && !base.correct && !base.dontKnow && base.answers.length === 1 && qd.correctIndices?.length === 1) {
+			if (Math.abs(base.answers[0]!.index - qd.correctIndices[0]!) === 1) base.nearMiss = true;
+		}
 		// The confidence slider rides on real quiz answers only — never on
 		// "I don't know" (no answer, no probability). Clamped defensively;
 		// the dock snaps to the grid, the record accepts any integer.
@@ -814,6 +842,7 @@ export function compactAnswerForModel(ad: QuestionAnswerData): Record<string, un
 	// information the model needs for its next move. (dontKnow implies
 	// incorrect and carries no confidence: both stay implicit.)
 	if (ad.correct !== undefined && !ad.dontKnow) out.correct = ad.correct;
+	if (ad.nearMiss) out.nearMiss = true;
 	if (ad.confidence !== undefined) out.confidence = ad.confidence;
 	// Two DISTINCT thinking channels, clearly keyed so the model never
 	// conflates them (owner 2026-10-03): reasoning on the question vs

@@ -40,7 +40,7 @@ import {
 import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { citationsToReadableText, collectCitations } from "./citations.ts";
 import { messageMarkdown } from "./session-markdown.ts";
-import { normalizeOptions, seededRandom, shuffleOptions, type QuestionAnswerData } from "./question-core.ts";
+import { normalizeOptions, quizDisplayOptions, type QuestionAnswerData } from "./question-core.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation } from "./plugin-questions.ts";
 import { pluginProblemForCall, readPluginProblemSubmission } from "./plugin-problems.ts";
@@ -404,7 +404,7 @@ function openQuestionMarkdown(tool: string, input: unknown, toolCallId: string):
 	if (details) lines.push(details);
 	if (tool !== "explain" && tool !== "recall") {
 		const rawOptions = normalizeOptions(args.options as Parameters<typeof normalizeOptions>[0]);
-		const options = toolQuestionKind(tool) === "quiz" ? shuffleOptions(rawOptions, seededRandom(toolCallId)) : rawOptions;
+		const options = toolQuestionKind(tool) === "quiz" ? quizDisplayOptions(rawOptions, toolCallId, args.ordinal) : rawOptions;
 		if (options.length > 0) lines.push(options.map((o, index) => `${index + 1}. ${o.label}`).join("\n"));
 	}
 	return lines.join("\n\n");
