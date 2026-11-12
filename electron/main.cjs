@@ -535,9 +535,14 @@ function installUpdateNow() {
 	autoUpdater?.quitAndInstall();
 }
 
+// Local patched build (ctlee_v061-ours): carries changes not yet in an
+// official release, so an automatic update would silently replace it with
+// the upstream build. Updates are off; rebuild from source to upgrade.
+const LOCAL_PATCHED_BUILD = true;
+
 function setupAutoUpdater() {
-	if (!app.isPackaged) {
-		log("auto-update: dev build — updater disabled");
+	if (!app.isPackaged || LOCAL_PATCHED_BUILD) {
+		log(LOCAL_PATCHED_BUILD ? "auto-update: local patched build — updater disabled" : "auto-update: dev build — updater disabled");
 		reportUpdateStatus("disabled");
 		return;
 	}
