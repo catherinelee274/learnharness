@@ -703,10 +703,10 @@ export function PlanDiagram({
 									height={PIP_H}
 									className={
 										i >= level
-											? "fill-white/15"
+											? "fill-foreground/15"
 											: level >= MASTERY_TARGET
-												? "fill-emerald-400"
-												: "fill-white"
+												? "fill-success"
+												: "fill-foreground"
 									}
 								/>
 							))}

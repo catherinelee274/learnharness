@@ -184,7 +184,7 @@ describe("plan map pips", () => {
 			<PlanDiagram nodes={tree.nodes} edges={tree.edges} statusOf={() => "visited"} markerId="t" levelOf={(id) => levels[id] ?? 0} />,
 		);
 		assert.equal((html.match(/data-testid="mastery-pip"/g) ?? []).length, 10);
-		assert.equal((html.match(/fill-emerald-400/g) ?? []).length, 4, "a mastered node's pips are green");
+		assert.equal((html.match(/fill-success/g) ?? []).length, 4, "a mastered node's pips are green");
 		assert.ok(html.includes('data-level="1"'));
 		const mono = renderToStaticMarkup(
 			<PlanDiagram nodes={tree.nodes} edges={tree.edges} statusOf={() => "visited"} markerId="t" levelOf={() => 3} monochrome />,
